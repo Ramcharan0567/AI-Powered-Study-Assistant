@@ -1,0 +1,11 @@
+{
+  "name": "ai-study-assistant",
+  "version": "1.0.0",
+  "description": "AI-Powered Study Assistant for Engineering Students",
+  "scripts": {
+    "dev": "lsof -ti:3000 | xargs kill -9 2>/dev/null; sleep 0.5 && python3 -m http.server 3000"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC"
+}

@@ -1,0 +1,656 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AI Study Chatbot</title>
+  <meta name="description" content="Upload your PDF and instantly get AI-generated questions, answers, and a smart chatbot to study with.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <link rel="stylesheet" href="index.css">
+</head>
+<body>
+
+  <!-- Header -->
+  <header class="app-header">
+    <div class="header-brand">
+      <div class="brand-icon">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg>
+      </div>
+      <span class="brand-name">StudyBot AI</span>
+    </div>
+    <div class="header-status" id="header-status">
+      <span class="status-dot"></span>
+      <span id="status-text">Ready to upload</span>
+    </div>
+    
+    <!-- Global Difficulty Selection -->
+    <div class="header-difficulty">
+      <label for="global-difficulty">Difficulty:</label>
+      <select id="global-difficulty" class="difficulty-select">
+        <option value="easy">Easy 🟢</option>
+        <option value="medium" selected>Medium 🔵</option>
+        <option value="hard">Hard 🔴</option>
+      </select>
+    </div>
+
+    <button class="settings-btn" id="settings-btn" title="API Settings">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14M4.93 4.93a10 10 0 0 0 0 14.14"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+    </button>
+  </header>
+
+  <nav class="app-nav" id="app-nav">
+    <button class="nav-tab active" data-tab="chat">💬 Chatbot</button>
+    <button class="nav-tab" data-tab="quiz">📝 Practice Quiz</button>
+    <button class="nav-tab" data-tab="flashcards">🎴 Flashcards</button>
+    <button class="nav-tab" data-tab="podcast">🎙️ Audio Overview</button>
+    <button class="nav-tab" data-tab="guides">📚 Study Guides</button>
+    <button class="nav-tab" data-tab="history">📜 Study History</button>
+    <button class="nav-tab" data-tab="library">👥 Community Library</button>
+  </nav>
+
+  <!-- Main App Layout -->
+  <main class="app-main">
+
+    <!-- UPLOAD SCREEN (shown when no doc loaded and on a document-context tab) -->
+    <div class="upload-screen" id="upload-screen">
+      <div class="upload-hero">
+        <div class="upload-glow"></div>
+        <div class="upload-icon-wrap">
+          <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/></svg>
+        </div>
+        <h1>Upload your PDF</h1>
+        <p>Drop a textbook, lecture notes, or research paper — I'll instantly generate study questions & answers, then chat with you about it.</p>
+
+        <label for="pdf-upload" class="upload-drop-zone" id="drop-zone">
+          <div class="drop-inner">
+            <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 16 12 12 8 16"/><line x1="12" y1="12" x2="12" y2="21"/><path d="M20.39 18.39A5 5 0 0 0 18 9h-1.26A8 8 0 1 0 3 16.3"/></svg>
+            <span class="drop-label">Drag & drop your PDF here</span>
+            <span class="drop-sub">or click to browse &nbsp;•&nbsp; max 25MB</span>
+          </div>
+          <input type="file" id="pdf-upload" accept="application/pdf" hidden>
+        </label>
+
+        <div style="margin-top: 0.5rem; display: flex; gap: 1rem;">
+          <button class="btn-ghost" id="browse-library-landing-btn">👥 Browse Shared Library</button>
+        </div>
+
+        <!-- Upload Progress -->
+        <div class="upload-progress-wrap" id="upload-progress-wrap" style="display:none;">
+          <div class="upload-progress-info">
+            <span id="upload-file-name">document.pdf</span>
+            <span id="upload-pct-label">0%</span>
+          </div>
+          <div class="progress-track">
+            <div class="progress-fill" id="progress-fill"></div>
+          </div>
+          <p class="upload-status-msg" id="upload-status-msg">Reading file…</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- MAIN APP SCREEN (handles all view modes) -->
+    <div class="chat-screen" id="chat-screen" style="display:none;">
+
+      <!-- Sidebar: Doc info + generated Q&A -->
+      <aside class="sidebar" id="sidebar">
+        <div class="sidebar-doc-card">
+          <div class="sidebar-doc-icon">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+          </div>
+          <div class="sidebar-doc-info">
+            <div class="sidebar-doc-name" id="sidebar-doc-name">Document.pdf</div>
+            <div class="sidebar-doc-meta" id="sidebar-doc-meta">Loading…</div>
+          </div>
+          <button class="upload-new-btn" id="upload-new-btn" title="Upload new document">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+          </button>
+        </div>
+
+        <!-- Generated Q&A Section -->
+        <div class="sidebar-section">
+          <div class="sidebar-section-header">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+            Auto-Generated Q&amp;A
+            <span class="qa-count-badge" id="qa-count-badge">0</span>
+          </div>
+
+          <!-- QA Loading State -->
+          <div class="qa-loading" id="qa-loading">
+            <div class="qa-loading-dots">
+              <span></span><span></span><span></span>
+            </div>
+            <p>Generating questions from your document…</p>
+          </div>
+
+          <!-- QA List -->
+          <div class="qa-list" id="qa-list">
+            <!-- Populated dynamically -->
+          </div>
+        </div>
+      </aside>
+
+      <!-- View Wrapper for Right-Hand Content Switching -->
+      <div class="view-wrapper" id="view-wrapper" style="display: flex; flex-direction: column; flex: 1; min-width: 0;">
+
+        <!-- View 1: Chat View (Default chatbot study interface) -->
+        <div class="chat-area view-panel" id="chat-view">
+          <!-- Chat Header -->
+          <div class="chat-header">
+            <button class="sidebar-toggle-btn" id="sidebar-toggle-btn">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+            </button>
+            <div class="chat-header-title">
+              <span id="chat-doc-name">Chat with your document</span>
+              <span class="chat-header-sub" id="chat-header-sub"></span>
+            </div>
+            <button class="clear-chat-btn" id="clear-chat-btn" title="Clear chat">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>
+            </button>
+          </div>
+
+          <!-- Messages -->
+          <div class="chat-messages" id="chat-messages">
+            <!-- Populated dynamically -->
+          </div>
+
+          <!-- Input Bar -->
+          <div class="chat-input-area">
+            <div class="chat-input-wrap">
+              <textarea 
+                id="chat-input" 
+                class="chat-input" 
+                placeholder="Ask anything about your document…"
+                rows="1"
+              ></textarea>
+              <button class="send-btn" id="send-btn">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
+              </button>
+            </div>
+            <p class="input-hint">Press <kbd>Enter</kbd> to send &nbsp;•&nbsp; <kbd>Shift+Enter</kbd> for new line</p>
+          </div>
+        </div>
+
+        <!-- View 2: Quiz View -->
+        <div class="quiz-area view-panel" id="quiz-view" style="display: none;">
+          <div class="view-header">
+            <h3>📝 Exam Practice Quiz</h3>
+            <span class="header-sub">Tests key conceptual understanding</span>
+          </div>
+
+          <!-- Quiz Setup/Intro Screen -->
+          <div class="quiz-content-wrapper" id="quiz-intro-screen">
+            <div class="quiz-splash">
+              <div class="quiz-icon-large">📝</div>
+              <h4>Test Your Knowledge!</h4>
+              <p>Generate a challenging 10-question multiple-choice quiz based directly on the contents of <strong><span class="active-doc-placeholder">your document</span></strong>. Each question includes step-by-step explanations.</p>
+              <button class="btn-primary" id="start-quiz-btn">⚡ Generate 10-MCQ Quiz</button>
+            </div>
+          </div>
+
+          <!-- Quiz Loading Screen -->
+          <div class="quiz-content-wrapper" id="quiz-loading-screen" style="display: none;">
+            <div class="qa-loading">
+              <div class="qa-loading-dots">
+                <span></span><span></span><span></span>
+              </div>
+              <p>Analyzing document &amp; generating 10 practice questions with explanations…</p>
+            </div>
+          </div>
+
+          <!-- Quiz Active Screen -->
+          <div class="quiz-content-wrapper" id="quiz-active-screen" style="display: none;">
+            <div class="quiz-meta-row">
+              <span class="quiz-progress-text">Question <span id="quiz-current-num">1</span> of 10</span>
+              <span class="quiz-score-badge">Score: <span id="quiz-score-val">0</span></span>
+            </div>
+            
+            <div class="progress-track" style="margin-bottom: 1.5rem;">
+              <div class="progress-fill" id="quiz-progress-bar" style="width: 10%;"></div>
+            </div>
+
+            <div class="quiz-card">
+              <div class="quiz-question" id="quiz-question-display">
+                What is the Carnot Cycle efficiency limit?
+              </div>
+              <div class="quiz-options-container" id="quiz-options-list">
+                <!-- Clickable options -->
+              </div>
+            </div>
+
+            <!-- Quiz Explanation Area -->
+            <div class="quiz-explanation-box" id="quiz-explanation-box" style="display: none;">
+              <div class="explanation-title">💡 Explanation</div>
+              <div class="explanation-text" id="quiz-explanation-text"></div>
+            </div>
+
+            <div class="quiz-actions">
+              <button class="btn-primary" id="quiz-next-question-btn" style="display: none;">Next Question &rarr;</button>
+            </div>
+          </div>
+
+          <!-- Quiz Score Results Screen -->
+          <div class="quiz-content-wrapper" id="quiz-results-screen" style="display: none;">
+            <div class="quiz-results-card">
+              <div class="results-trophy" id="results-icon">🏆</div>
+              <h4 id="results-title">Great Effort!</h4>
+              <p>You completed the practice quiz for <strong class="active-doc-placeholder">document</strong>.</p>
+              
+              <div class="results-score-circle">
+                <span class="score-num" id="results-score-txt">7/10</span>
+                <span class="score-lbl">Correct Answers</span>
+              </div>
+
+              <p class="results-grade" id="results-grade-txt">Grade: Excellent</p>
+
+              <div class="results-actions">
+                <button class="btn-primary" id="quiz-retake-btn">Retake Quiz</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- View 3: Flashcards View -->
+        <div class="flashcards-area view-panel" id="flashcards-view" style="display: none;">
+          <div class="view-header">
+            <h3>🎴 Concept Flashcards</h3>
+            <span class="header-sub">Flip key terms, formulas, and concepts to revise</span>
+            <button class="btn-ghost" id="regenerate-cards-btn" style="margin-left: auto; padding: 0.35rem 0.75rem; font-size: 0.8rem;">🔄 Re-extract Cards</button>
+          </div>
+
+          <!-- Intro -->
+          <div class="flashcard-content-wrapper" id="cards-intro-screen">
+            <div class="quiz-splash">
+              <div class="quiz-icon-large">🎴</div>
+              <h4>Concept Revision Cards</h4>
+              <p>Extract key definitions, formulas, and laws from <strong><span class="active-doc-placeholder">your document</span></strong> as digital flip-cards to lock in memory.</p>
+              <button class="btn-primary" id="start-cards-btn">⚡ Extract Revision Cards</button>
+            </div>
+          </div>
+
+          <!-- Loading -->
+          <div class="flashcard-content-wrapper" id="cards-loading-screen" style="display: none;">
+            <div class="qa-loading">
+              <div class="qa-loading-dots">
+                <span></span><span></span><span></span>
+              </div>
+              <p>Analyzing document &amp; extracting high-yield flashcard concepts…</p>
+            </div>
+          </div>
+
+          <!-- Card Viewer Screen -->
+          <div class="flashcard-content-wrapper" id="cards-viewer-screen" style="display: none;">
+            
+            <div class="card-viewer-layout">
+              <!-- 3D Flashcard container -->
+              <div class="flashcard-card-container">
+                <div class="flashcard-card" id="flashcard-element">
+                  <div class="flashcard-card-inner">
+                    
+                    <!-- Front side -->
+                    <div class="flashcard-card-front">
+                      <div class="card-front-top">
+                        <span class="card-badge" id="card-category-front">CONCEPT</span>
+                        <span class="mastery-check-badge" id="card-mastered-badge" style="display: none;">✅ Mastered</span>
+                      </div>
+                      <div class="card-body-text" id="card-front-text">Concept Term</div>
+                      <span class="card-tap-hint">Click card to flip 🔄</span>
+                    </div>
+
+                    <!-- Back side -->
+                    <div class="flashcard-card-back">
+                      <div class="card-back-top">
+                        <span class="card-badge" id="card-category-back">EXPLANATION</span>
+                      </div>
+                      <div class="card-body-text" id="card-back-text">Concept Description</div>
+                      <span class="card-tap-hint">Click card to flip 🔄</span>
+                    </div>
+
+                  </div>
+                </div>
+              </div>
+
+              <!-- Deck Controls -->
+              <div class="deck-controls">
+                <button class="btn-ghost" id="card-prev-btn">&larr; Previous</button>
+                <button class="btn-primary" id="card-flip-btn">Flip Card 🔄</button>
+                <button class="btn-ghost" id="card-next-btn">Next &rarr;</button>
+              </div>
+
+              <div class="deck-meta">
+                <span class="deck-counter" id="deck-counter-label">Card 1 of 8</span>
+                <label class="mastery-toggle">
+                  <input type="checkbox" id="card-mastered-checkbox">
+                  <span>Mark as Mastered</span>
+                </label>
+              </div>
+
+              <div class="mastery-summary" id="mastery-summary-text">
+                Mastery progress: 0 / 8 cards
+              </div>
+            </div>
+
+          </div>
+        </div>
+
+        <!-- View 4: Study History View -->
+        <div class="history-area view-panel" id="history-view" style="display: none;">
+          <div class="view-header">
+            <h3>📜 Subject Study History</h3>
+            <span class="header-sub">All Q&amp;A sessions saved for this document</span>
+            <button class="clear-chat-btn" id="wipe-history-btn" title="Clear history" style="margin-left: auto;">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>
+            </button>
+          </div>
+
+          <div class="history-controls">
+            <input type="text" id="history-search-input" class="form-input" placeholder="🔍 Search saved Q&As in this document...">
+          </div>
+
+          <div class="history-list" id="history-list-container">
+            <!-- Populated with historical Q&As -->
+          </div>
+        </div>
+
+        <!-- View 5: Shared Community Library View -->
+        <div class="library-area view-panel" id="library-view" style="display: none;">
+          <div class="view-header">
+            <h3>👥 Community Shared Library</h3>
+            <span class="header-sub">Publish notes, revise study materials, and vote for the best resources</span>
+            <button class="btn-primary" id="publish-current-notes-btn" style="margin-left: auto; padding: 0.45rem 1rem; font-size: 0.85rem;" disabled>Publish Active Document</button>
+          </div>
+
+          <div class="library-toolbar">
+            <input type="text" id="library-search-input" class="form-input" placeholder="🔍 Search notes by title, topic, uploader...">
+            
+            <div class="library-categories" id="library-categories-row">
+              <button class="category-pill active" data-cat="all">All</button>
+              <button class="category-pill" data-cat="Mechanical">Mechanical</button>
+              <button class="category-pill" data-cat="Electrical">Electrical</button>
+              <button class="category-pill" data-cat="Computer Science">Computer Science</button>
+              <button class="category-pill" data-cat="Other">Other</button>
+            </div>
+          </div>
+
+          <div class="library-grid" id="library-grid-container">
+            <!-- Grid card elements populate here -->
+          </div>
+        </div>
+
+        <!-- View 6: Audio Overview (Podcast) View -->
+        <div class="podcast-area view-panel" id="podcast-view" style="display: none;">
+          <div class="view-header">
+            <h3>🎙️ Audio Overview Podcast</h3>
+            <span class="header-sub">Listen to AI co-hosts Sarah &amp; Dave break down your document</span>
+          </div>
+
+          <!-- Podcast Intro Screen -->
+          <div class="podcast-content-wrapper" id="podcast-intro-screen">
+            <div class="quiz-splash">
+              <div class="quiz-icon-large">🎙️</div>
+              <h4>AI Audio Discussion Overview</h4>
+              <p>Generate a natural, conversational 2-host audio overview where Dave (representing the listener) and Sarah (engineering expert) explain and debate the concepts in <strong><span class="active-doc-placeholder">your document</span></strong>.</p>
+              <button class="btn-primary" id="start-podcast-btn">⚡ Generate Audio Overview</button>
+            </div>
+          </div>
+
+          <!-- Podcast Loading Screen -->
+          <div class="podcast-content-wrapper" id="podcast-loading-screen" style="display: none;">
+            <div class="qa-loading">
+              <div class="qa-loading-dots">
+                <span></span><span></span><span></span>
+              </div>
+              <p>Analyzing document context &amp; drafting co-host dialogue script...</p>
+            </div>
+          </div>
+
+          <!-- Podcast Active Player Screen -->
+          <div class="podcast-content-wrapper" id="podcast-active-screen" style="display: none; padding: 1.5rem 2rem;">
+            <div class="podcast-player-layout">
+              <!-- Player Control Card -->
+              <div class="player-card">
+                <div class="player-record-wrap">
+                  <div class="player-record" id="player-record-disc">
+                    <div class="record-center"></div>
+                  </div>
+                  <!-- Simulated wave animation -->
+                  <div class="player-wave" id="player-wave-anim">
+                    <span></span><span></span><span></span><span></span><span></span><span></span><span></span>
+                  </div>
+                </div>
+                <div class="player-meta">
+                  <h4 id="podcast-doc-title">Deep Dive Overview</h4>
+                  <p>Co-hosts: Dave &amp; Sarah</p>
+                </div>
+                
+                <!-- Player Controls -->
+                <div class="player-controls">
+                  <button class="player-btn-small" id="podcast-rewind-btn" title="Rewind 10s">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 17l-5-5 5-5M18 17l-5-5 5-5"/></svg>
+                  </button>
+                  <button class="player-btn-main" id="podcast-play-btn" title="Play">
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" id="play-icon-svg"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+                  </button>
+                  <button class="player-btn-small" id="podcast-forward-btn" title="Forward 10s">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 17l5-5-5-5M6 17l5-5-5-5"/></svg>
+                  </button>
+                  <button class="player-btn-small" id="podcast-stop-btn" title="Stop">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><rect x="4" y="4" width="16" height="16" rx="2"/></svg>
+                  </button>
+                </div>
+
+                <!-- Progress Track -->
+                <div class="player-progress-area">
+                  <span class="player-time" id="podcast-time-cur">0:00</span>
+                  <input type="range" id="podcast-progress-slider" min="0" max="100" value="0" class="player-slider">
+                  <span class="player-time" id="podcast-time-total">0:00</span>
+                </div>
+
+                <!-- Voice Selection Controls -->
+                <div class="player-voice-controls">
+                  <div class="voice-select-field">
+                    <label for="voice-dave-select">Dave Voice:</label>
+                    <select id="voice-dave-select" class="difficulty-select voice-select"></select>
+                  </div>
+                  <div class="voice-select-field">
+                    <label for="voice-sarah-select">Sarah Voice:</label>
+                    <select id="voice-sarah-select" class="difficulty-select voice-select"></select>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Interactive Transcript Card -->
+              <div class="transcript-card">
+                <div class="transcript-header">
+                  <span>📜 Discussion Transcript</span>
+                  <span class="transcript-sub">Click a bubble to play from there</span>
+                </div>
+                <div class="transcript-body" id="podcast-transcript-list">
+                  <!-- dialogue turns populated dynamically -->
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- View 7: Study Guides View -->
+        <div class="guides-area view-panel" id="guides-view" style="display: none;">
+          <div class="view-header">
+            <h3>📚 Study Guides &amp; Notebooks</h3>
+            <span class="header-sub">Generate exam resources, timelines, FAQs, and briefing sheets</span>
+          </div>
+
+          <!-- Guide Toolbar selection -->
+          <div class="library-toolbar">
+            <div class="library-categories" id="guide-types-row">
+              <button class="category-pill active" data-type="study-guide">📝 Study Guide</button>
+              <button class="category-pill" data-type="faq">❓ FAQ Sheet</button>
+              <button class="category-pill" data-type="timeline">⏳ Conceptual Timeline</button>
+              <button class="category-pill" data-type="briefing">💼 Technical Briefing</button>
+            </div>
+          </div>
+
+          <!-- Guides Intro Screen -->
+          <div class="quiz-content-wrapper" id="guide-intro-screen">
+            <div class="quiz-splash">
+              <div class="quiz-icon-large">📚</div>
+              <h4 id="guide-intro-title">Generate Study Guide</h4>
+              <p id="guide-intro-desc">Compiles an executive summary, list of key terms with definitions, core formulas/equations, and high-yield review questions from your document.</p>
+              <button class="btn-primary" id="generate-guide-btn">⚡ Generate Notebook Guide</button>
+            </div>
+          </div>
+
+          <!-- Guides Loading Screen -->
+          <div class="quiz-content-wrapper" id="guide-loading-screen" style="display: none;">
+            <div class="qa-loading">
+              <div class="qa-loading-dots">
+                <span></span><span></span><span></span>
+              </div>
+              <p id="guide-loading-msg">Analyzing text structures and compiling briefing layouts...</p>
+            </div>
+          </div>
+
+          <!-- Guides Document Viewer -->
+          <div class="quiz-content-wrapper" id="guide-active-screen" style="display: none; padding: 1rem 1.5rem; align-items: stretch;">
+            <div class="guide-viewer-layout">
+              <!-- Reading toolbar -->
+              <div class="guide-viewer-toolbar">
+                <!-- Theme toggle: Light / Sepia / Dark -->
+                <div class="theme-selector">
+                  <button class="theme-btn active" data-theme="dark" title="Dark Theme">🌙</button>
+                  <button class="theme-btn" data-theme="sepia" title="Sepia Theme">🪶</button>
+                  <button class="theme-btn" data-theme="light" title="Light Theme">☀️</button>
+                </div>
+                
+                <div style="display: flex; gap: 0.5rem; margin-left: auto;">
+                  <button class="btn-ghost" id="guide-copy-btn" style="padding: 0.4rem 0.8rem; font-size: 0.8rem; display: flex; align-items: center; gap: 4px;">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg> Copy Text
+                  </button>
+                  <button class="btn-primary" id="guide-download-btn" style="padding: 0.4rem 0.8rem; font-size: 0.8rem; display: flex; align-items: center; gap: 4px;">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg> Download MD
+                  </button>
+                </div>
+              </div>
+
+              <!-- Document page view -->
+              <div class="guide-document-pane theme-dark" id="guide-document-content">
+                <!-- Guide document contents populates here -->
+              </div>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </main>
+
+  <!-- Publish Current Document Modal -->
+  <dialog class="modal" id="publish-modal">
+    <div class="modal-inner">
+      <div class="modal-head">
+        <h3>👥 Share Study Notes with Classmates</h3>
+        <button class="modal-close-btn" id="close-publish-btn">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-field">
+          <label for="publish-title">Title / Name</label>
+          <input type="text" id="publish-title" class="form-input" placeholder="e.g. Thermodynamics ME201 Exam Cheatsheet">
+        </div>
+        <div class="form-field">
+          <label for="publish-category">Category</label>
+          <select id="publish-category" class="form-input">
+            <option value="Mechanical">Mechanical</option>
+            <option value="Electrical">Electrical</option>
+            <option value="Computer Science">Computer Science</option>
+            <option value="Physics">Physics</option>
+            <option value="Chemistry">Chemistry</option>
+            <option value="Mathematics">Mathematics</option>
+            <option value="Other">Other</option>
+          </select>
+        </div>
+        <div class="form-field">
+          <label for="publish-description">Brief Description / Study Guide Summary</label>
+          <textarea id="publish-description" class="form-input" rows="3" placeholder="Provide a summary of the concepts covered, page lengths, formulas, or how it helps classmates revise..."></textarea>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn-ghost" id="cancel-publish-btn">Cancel</button>
+        <button class="btn-primary" id="save-publish-btn">Publish to Library 🚀</button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Expanded API & App Settings Modal -->
+  <dialog class="modal" id="settings-modal">
+    <div class="modal-inner" style="max-width: 500px;">
+      <div class="modal-head">
+        <h3>⚡ Study Assistant Engine Settings</h3>
+        <button class="modal-close-btn" id="close-settings-btn">&times;</button>
+      </div>
+      <div class="modal-body">
+        
+        <!-- App Mode Selection -->
+        <div class="form-field">
+          <label>App Database Mode</label>
+          <div class="mode-toggle">
+            <button class="mode-btn active" id="mode-sandbox-btn">Sandbox Mode (Local)</button>
+            <button class="mode-btn" id="mode-live-btn">Live Firebase Mode</button>
+          </div>
+          <span class="form-hint">Sandbox mode uses local storage and mock engines. Live mode hooks up real cloud collections.</span>
+        </div>
+
+        <!-- AI Provider Selection -->
+        <div class="form-field">
+          <label for="ai-provider-select">AI Generation Provider</label>
+          <select id="ai-provider-select" class="form-input">
+            <option value="groq" selected>Groq (LLaMA 3.1 8B Instant) — Free / FAST 🦙</option>
+            <option value="gemini">Google Gemini (Gemini 1.5 Flash) — Smart / Accurate 🌐</option>
+          </select>
+        </div>
+
+        <!-- Groq Key field -->
+        <div class="form-field" id="groq-key-group">
+          <label for="groq-key-input">Groq API Key</label>
+          <input type="password" id="groq-key-input" class="form-input" placeholder="gsk_…">
+          <span class="form-hint">Get a free key at <a href="https://console.groq.com/keys" target="_blank" style="color:var(--primary)">console.groq.com/keys</a></span>
+        </div>
+
+        <!-- Gemini Key field -->
+        <div class="form-field" id="gemini-key-group" style="display: none;">
+          <label for="gemini-key-input">Google Gemini API Key</label>
+          <input type="password" id="gemini-key-input" class="form-input" placeholder="AIzaSy…">
+          <span class="form-hint">Get a key from <a href="https://aistudio.google.com/" target="_blank" style="color:var(--primary)">Google AI Studio</a></span>
+        </div>
+
+        <!-- Firebase Configuration Field (Collapsible) -->
+        <div class="form-field" id="firebase-config-group" style="display: none;">
+          <label for="firebase-config-input">Firebase SDK Configuration (JSON)</label>
+          <textarea id="firebase-config-input" class="form-input" rows="3" placeholder='{ "apiKey": "...", "authDomain": "...", "projectId": "...", "storageBucket": "..." }'></textarea>
+          <span class="form-hint">Optional. Provide your custom Web SDK config JSON object to write to your own Firestore database.</span>
+        </div>
+
+        <!-- User Role Field -->
+        <div class="form-field">
+          <label for="role-select">Student Account Type</label>
+          <select id="role-select" class="form-input">
+            <option value="student" selected>Regular Student (Read, Publish, Upvote)</option>
+            <option value="moderator">Moderator (All + Delete shared materials)</option>
+          </select>
+        </div>
+
+      </div>
+      <div class="modal-footer">
+        <button class="btn-ghost" id="cancel-settings-btn">Cancel</button>
+        <button class="btn-primary" id="save-settings-btn">Save &amp; Apply</button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Toast Container -->
+  <div class="toasts" id="toasts"></div>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>
